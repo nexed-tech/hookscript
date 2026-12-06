@@ -23,7 +23,7 @@ hookscript.pl          entry point: finds out container or VM, runs the steps
 vm-hookscript.pl       shim for guests still attached to it
 lib/Hook.pm            `use Hook;` = every helper below
 lib/Hook/*.pm          shared code: Log, Config, Guest, Network, Ipam, Mounts,
-                       Cloudflare, Apt, Util (each file's header lists its functions)
+                       Cloudflare, Apt, Nixos, Util (each file's header lists its functions)
 steps/<phase>/NN-*.pl  one file per step, run in file name order
 profiles/<name>/       network.yaml, mounts.yaml, apt.yaml per profile
 profile.json           this node's profile + overrides (gitignored)
@@ -39,7 +39,9 @@ vm-template/           files for the VM template (and the template-base step)
 | | 20-mounts: mount tags → mount points | ✓ | |
 | | 30-network: static IP / IPAM reservation | ✓ | ipam mode |
 | | 40-cloudflare: tunnel + DNS | ✓ | |
-| post-start | 10-bridge: net0 onto the VNet | | ✓ |
+| | 50-nixos: `nixos` tag → SMBIOS hostname | | ✓ |
+| post-start | 05-nixos: restart once if QEMU lacks the SMBIOS hostname | | ✓ |
+| | 10-bridge: net0 onto the VNet | | ✓ |
 | | 20-cloudflare: tunnel + DNS | | ✓ |
 | | 30-hostname | | agent |
 | | 40-network: static /etc/network/interfaces | | agent |
@@ -57,6 +59,22 @@ Containers run post-start inline. VMs run it as a background job
 (`vm-hookscript-<vmid>` unit): the start task still holds the config lock and
 the guest agent isn't up yet. `agent` steps wait for the agent once, and are
 skipped when the VM has none.
+
+### NixOS VMs (`nixos` tag)
+
+A NixOS VM gets only its name from the hook; everything else comes from git
+([nexed-tech/nixos-config](https://github.com/nexed-tech/nixos-config)).
+`pre-start/50-nixos` writes the VM's short name into its config as an SMBIOS
+type 11 OEM string (`args: -smbios type=11,value=io.systemd.credential:system.hostname=<name>`),
+which systemd in the guest uses as the hostname; the guest's first-boot
+bootstrap then switches to the NixOS config of that name. QEMU has already
+read the config during pre-start, so `post-start/05-nixos` stops and starts a
+VM once when its running QEMU lacks the name - only in its first 60 seconds,
+before the guest is past the boot loader. The `agent` steps (and `apt-sync`)
+skip NixOS VMs: they would write files NixOS manages itself.
+
+Clone from the NixOS template (it carries the `nixos` tag) and give each clone
+its own TPM: `qm set <vmid> --tpmstate0 local-lvm:1,version=v2.0`.
 
 Every step file has the same shape:
 

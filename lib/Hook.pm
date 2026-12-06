@@ -17,7 +17,7 @@ use strict;
 use warnings;
 
 our @MODULES = qw(Hook::Util Hook::Log Hook::Config Hook::Guest Hook::Ipam Hook::Network Hook::Mounts
-                  Hook::Cloudflare Hook::Apt);
+                  Hook::Cloudflare Hook::Apt Hook::Nixos);
 
 foreach my $module (@MODULES) {
     (my $file = "$module.pm") =~ s{::}{/}g;
