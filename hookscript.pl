@@ -143,8 +143,14 @@ sub spawn_guest_sync {
     my $unit = "vm-hookscript-$vmid";
     my $rc = system('systemd-run', '--quiet', '--collect', '--no-block', "--unit=$unit",
                     $^X, $SELF, $vmid, 'guest-sync');
-    logmsg("Background guest-sync job for $vmid not started (systemd-run exit " . ($rc >> 8)
-         . "), is $unit from an earlier start still running?") if $rc;
+    return unless $rc;
+    # The job that restarted this VM (post-start/05-nixos) is still running and
+    # carries on with the remaining steps itself.
+    if (system('systemctl', '--quiet', 'is-active', "$unit.service") == 0) {
+        logmsg("Guest-sync job $unit from an earlier start is still running, leaving the steps to it");
+        return;
+    }
+    logmsg("Background guest-sync job for $vmid not started (systemd-run exit " . ($rc >> 8) . ")");
 }
 
 # One background job per VM at a time (a quick reboot can start a second one).
