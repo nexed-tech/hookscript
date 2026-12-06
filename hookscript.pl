@@ -105,7 +105,12 @@ sub load_steps {
 sub run_steps {
     my (@steps) = @_;
     my $agent;    # undef: not checked yet
+    my $nixos = is_vm() && is_nixos(read_config());
+    logmsg("VM $vmid is a NixOS guest (tag nixos), skipping the steps that change files inside it")
+        if $nixos && grep { $_->{agent} } @steps;
     foreach my $step (@steps) {
+        # NixOS declares its own hostname, network, keys, mounts and packages
+        next if $nixos && $step->{agent};
         if ($step->{agent} && is_vm()) {
             unless (defined $agent) {
                 if (!agent_enabled(read_config())) {
@@ -183,7 +188,7 @@ elsif ($phase eq 'post-stop') {
     run_steps(load_steps('post-stop'));
 }
 elsif ($phase eq 'apt-sync') {
-    if (agent_enabled(read_config()) && guest_agent_ping()) {
+    if (agent_enabled(read_config()) && !(is_vm() && is_nixos(read_config())) && guest_agent_ping()) {
         eval { sync_apt() };
         logmsg("APT sync failed for $vmid: $@") if $@;
     }
